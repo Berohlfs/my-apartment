@@ -34,3 +34,11 @@ Headless (no colors): `/Applications/FreeCAD.app/Contents/Resources/bin/freecadc
 
 After building, check the result with a screenshot and measure the openings
 against `measurements.md`.
+
+## Views
+
+`model/views.py` moves the camera to eye-level views inside rooms (GUI only,
+never touches the model). Run it the same way, then call
+`show("living-room", image="<tmp>/view.png")` and read the image to check it.
+MCP screenshot tools reset the camera, so use `image=` instead. Add a view per
+new room.

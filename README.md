@@ -23,6 +23,10 @@ From inside FreeCAD (keeps wall and floor colors), in the Python console:
 p = "/path/to/my-apartment/model/build.py"; exec(open(p).read(), {"__file__": p})
 ```
 
+To look around from inside a room, run
+[`model/views.py`](model/views.py) the same way, then e.g.
+`show("living-room")`.
+
 Headless, from the repo root (colors are a GUI setting, so they are not saved):
 
 ```bash
