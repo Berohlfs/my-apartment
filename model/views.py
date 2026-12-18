@@ -16,18 +16,19 @@ import math
 import FreeCAD as App
 import FreeCADGui as Gui
 from pivy import coin
-from PySide import QtCore
+from PySide import QtCore, QtWidgets
 
 EYE_HEIGHT = 1600
 FIELD_OF_VIEW = 85  # vertical, degrees. Wider shows more but bends the edges
 
-STEP = 250  # mm per key press
-TURN = 10  # degrees per key press
-FAST = 4  # Shift multiplies steps and turns by this
+SPEED = 1500  # mm per second while a move key is held (a brisk walk)
+TURN_SPEED = 90  # degrees per second while a turn or look key is held
+FAST = 3  # Shift multiplies speeds by this
+FRAME_MS = 16  # about 60 updates per second
 MAX_PITCH = 80  # degrees up or down
 MIN_FOCAL = 1500  # mm. Zoom moves a fraction of this per step while walking
 
-WALK_KEYS = """Walk mode keys (click the 3D view first):
+WALK_KEYS = """Walk mode keys (click the 3D view first, then hold keys):
   W / S      forward / back       A / D      step left / right
   Q / E, <- / ->   turn left / right
   R / F      move up / down       Up / Down  look up / down
@@ -118,38 +119,92 @@ def _tilt(cam, degrees):
         cam.orientation.setValue(tilted)
 
 
+# What each key does for every `s` seconds it is held
 _K = QtCore.Qt.Key
-_ACTIONS = {
-    _K.Key_W: lambda cam, k: _move(cam, forward=STEP * k),
-    _K.Key_S: lambda cam, k: _move(cam, forward=-STEP * k),
-    _K.Key_A: lambda cam, k: _move(cam, right=-STEP * k),
-    _K.Key_D: lambda cam, k: _move(cam, right=STEP * k),
-    _K.Key_Q: lambda cam, k: _turn(cam, TURN * k),
-    _K.Key_E: lambda cam, k: _turn(cam, -TURN * k),
-    _K.Key_R: lambda cam, k: _rise(cam, STEP * k),
-    _K.Key_F: lambda cam, k: _rise(cam, -STEP * k),
-    _K.Key_Left: lambda cam, k: _turn(cam, TURN * k),
-    _K.Key_Right: lambda cam, k: _turn(cam, -TURN * k),
-    _K.Key_Up: lambda cam, k: _tilt(cam, TURN * k),
-    _K.Key_Down: lambda cam, k: _tilt(cam, -TURN * k),
+_CONTROLS = {
+    _K.Key_W: lambda cam, s: _move(cam, forward=SPEED * s),
+    _K.Key_S: lambda cam, s: _move(cam, forward=-SPEED * s),
+    _K.Key_A: lambda cam, s: _move(cam, right=-SPEED * s),
+    _K.Key_D: lambda cam, s: _move(cam, right=SPEED * s),
+    _K.Key_Q: lambda cam, s: _turn(cam, TURN_SPEED * s),
+    _K.Key_E: lambda cam, s: _turn(cam, -TURN_SPEED * s),
+    _K.Key_R: lambda cam, s: _rise(cam, SPEED * s),
+    _K.Key_F: lambda cam, s: _rise(cam, -SPEED * s),
+    _K.Key_Left: lambda cam, s: _turn(cam, TURN_SPEED * s),
+    _K.Key_Right: lambda cam, s: _turn(cam, -TURN_SPEED * s),
+    _K.Key_Up: lambda cam, s: _tilt(cam, TURN_SPEED * s),
+    _K.Key_Down: lambda cam, s: _tilt(cam, -TURN_SPEED * s),
 }
 
+_E = QtCore.QEvent.Type
 
-class _WalkKeys(QtCore.QObject):
+
+def _shift_held():
+    # Asks the keyboard directly, so pressing or releasing Shift mid-walk
+    # changes speed straight away
+    shift = QtCore.Qt.KeyboardModifier.ShiftModifier
+    return bool(QtWidgets.QApplication.queryKeyboardModifiers() & shift)
+
+
+class _Walker(QtCore.QObject):
+    """Moves the camera every frame for as long as walk keys are held.
+
+    Key presses only record which keys are down. The OS's key repeat is
+    ignored, so motion is smooth instead of jumping at the repeat rate.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.held = set()
+        self.clock = QtCore.QElapsedTimer()
+        self.timer = QtCore.QTimer(self)
+        self.timer.setInterval(FRAME_MS)
+        # The default coarse timer fires unevenly, which shows as judder
+        self.timer.setTimerType(QtCore.Qt.TimerType.PreciseTimer)
+        self.timer.timeout.connect(self._tick)
+
     def eventFilter(self, obj, event):
-        if event.type() not in (QtCore.QEvent.Type.KeyPress, QtCore.QEvent.Type.ShortcutOverride):
+        kind = event.type()
+        if kind == _E.FocusOut:
+            self.held.clear()  # a release would never arrive
             return False
-        action = _ACTIONS.get(event.key())
-        if action is None:
+        if kind not in (_E.KeyPress, _E.KeyRelease, _E.ShortcutOverride):
             return False
-        if event.type() == QtCore.QEvent.Type.ShortcutOverride:
+        if event.key() not in _CONTROLS:
+            return False
+        if kind == _E.ShortcutOverride:
             # Claim the key before FreeCAD's shortcuts do. W and E start
             # two-key shortcuts (e.g. BIM's "W, A"), which would swallow them.
             event.accept()
             return True
-        fast = FAST if event.modifiers() & QtCore.Qt.KeyboardModifier.ShiftModifier else 1
-        action(Gui.ActiveDocument.ActiveView.getCameraNode(), fast)
+        if event.isAutoRepeat():
+            return True
+        if kind == _E.KeyPress:
+            self.held.add(event.key())
+            if not self.timer.isActive():
+                self.clock.start()
+                self.timer.start()
+        else:
+            self.held.discard(event.key())
         return True
+
+    def _tick(self):
+        if not self.held:
+            self.timer.stop()
+            return
+        # Real elapsed time keeps speed steady even if frames arrive late.
+        # Capped so a stalled GUI doesn't turn into one big jump.
+        seconds = min(self.clock.nsecsElapsed() / 1e9, 0.1)
+        self.clock.restart()
+        if _shift_held():
+            seconds *= FAST
+        cam = Gui.ActiveDocument.ActiveView.getCameraNode()
+        for key in self.held:
+            _CONTROLS[key](cam, seconds)
+
+    def stop(self):
+        self.timer.stop()
+        self.held.clear()
 
 
 def _keep_focal(cam):
@@ -173,15 +228,16 @@ def _keep_focal(cam):
 def walk(on=True):
     """Turn keyboard walking in the 3D view on or off.
 
-    Moves are fixed steps, so you can walk through walls. Mouse navigation
+    Nothing blocks movement, so you can walk through walls. Mouse navigation
     keeps working alongside it, and zoom keeps a steady step size.
     """
     # Kept on the FreeCADGui module so it survives re-running this file
     old = getattr(Gui, "_apartment_walk", None)
     if old:
+        old["walker"].stop()
         for w in old["widgets"]:
             try:
-                w.removeEventFilter(old["keys"])
+                w.removeEventFilter(old["walker"])
             except RuntimeError:  # the view was closed
                 pass
         old["sensor"].detach()
@@ -193,10 +249,10 @@ def walk(on=True):
     view.setCameraType("Perspective")
     graphics = view.graphicsView()
     widgets = [graphics, graphics.viewport()]
-    keys = _WalkKeys()
+    walker = _Walker()
     for w in widgets:
-        w.installEventFilter(keys)
+        w.installEventFilter(walker)
     sensor = _keep_focal(view.getCameraNode())
-    Gui._apartment_walk = {"keys": keys, "widgets": widgets, "sensor": sensor}
+    Gui._apartment_walk = {"walker": walker, "widgets": widgets, "sensor": sensor}
     graphics.setFocus()
     print(WALK_KEYS)

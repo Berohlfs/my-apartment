@@ -43,9 +43,12 @@ never touches the model). Run it the same way, then call
 MCP screenshot tools reset the camera, so use `image=` instead. Add a view per
 new room.
 
-`walk()` turns on keyboard walking in the 3D view (W/A/S/D move, R/F up/down,
-Q/E or arrows turn, Up/Down look, Shift for bigger steps); `walk(False)` turns it off. To test
-it, drive keys with `PySide6.QtTest.QTest.keyClick` on the view's
-`graphicsView()`, not `sendEvent`, which skips FreeCAD's shortcut handling.
+`walk()` turns on keyboard walking in the 3D view (hold W/A/S/D to move, R/F
+up/down, Q/E or arrows to turn, Up/Down to look, Shift to go faster); motion is
+smooth, driven by a ~60 fps timer while keys are held. `walk(False)` turns it
+off. To test it, use `PySide6.QtTest.QTest.keyPress`/`keyRelease` on the
+view's `graphicsView()` (not `sendEvent`, which skips FreeCAD's shortcut
+handling), and wait with a `QEventLoop` plus `QTimer.singleShot`, not
+`QTest.qWait`, which only runs events every ~10 ms and fakes judder.
 Walk mode also holds a minimum focal distance so zoom never stalls; test zoom
 with the view's `zoomIn()` (synthetic wheel events are ignored).

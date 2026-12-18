@@ -25,9 +25,9 @@ p = "/path/to/my-apartment/model/build.py"; exec(open(p).read(), {"__file__": p}
 
 To look around from inside a room, run
 [`model/views.py`](model/views.py) the same way, then e.g.
-`show("living-room")`. Run `walk()` to move around with the keyboard
-(W/A/S/D, R/F up and down, Q/E to turn, Shift for bigger steps), even
-through walls.
+`show("living-room")`. Run `walk()` to move around smoothly by holding keys
+(W/A/S/D, R/F up and down, Q/E to turn, Shift to go faster), even through
+walls.
 
 Headless, from the repo root (colors are a GUI setting, so they are not saved):
 
