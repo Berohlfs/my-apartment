@@ -4,3 +4,6 @@
 
 # Built by model/build.py
 *.FCStd
+
+# macOS
+.DS_Store

@@ -71,6 +71,33 @@ Labels: `SALA` = Living room, `R1` = First room, `R2` = Second room,
 - Baseboard width: 1.5cm
 - Baseboard height: 7.5cm
 
+#### Living room floor
+
+Pictures:
+
+- [Single square](pictures/floor-pattern.jpeg)
+- [Living room floor](pictures/living-room-floor-pattern.jpeg)
+- [Transition to the hallway](pictures/living-room-to-hallway-transition.jpeg)
+
+Planks:
+
+- Width: 7cm (always)
+- Length: 21cm in the main squares (edge and adjustment planks may differ)
+
+Main squares:
+
+- Each square has 4 pairs of light planks turning around a dark 7cm x 7cm
+  center, so it measures 35cm x 35cm (calculated: 21cm + 14cm)
+- The living room has 7 x 10 squares (width x length)
+
+Border and edges:
+
+- A dark border, one plank wide, surrounds the squares
+- Light edge planks fill the space between the dark border and the walls,
+  laid perpendicular to the wall
+- At the hallway entry the dark border stays open: it turns the corner and
+  continues along both sides of the hallway
+
 ### First room
 
 ### Second room
