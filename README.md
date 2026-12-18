@@ -15,6 +15,8 @@ so run a build after cloning to get it.
 
 ## Building
 
+Requires FreeCAD 1.1 or later.
+
 From inside FreeCAD (keeps wall and floor colors), in the Python console:
 
 ```python

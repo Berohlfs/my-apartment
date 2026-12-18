@@ -1,0 +1,36 @@
+# CLAUDE.md
+
+3D model of an apartment in FreeCAD, built from real measurements.
+
+## Prerequisites
+
+- FreeCAD 1.1+ at `/Applications/FreeCAD.app`
+- FreeCAD MCP addon running inside FreeCAD (for building with the GUI open)
+
+## Rules
+
+- `model/build.py` is the source of truth. Change the model only by editing it.
+  Never make lasting changes with the MCP's object tools or by hand: the next
+  build wipes them.
+- Measurements come from `measurements.md` only. The floor plan mock-up is a
+  rough guide, never a source of sizes. Ask when a measurement is missing.
+- Every size goes in the `DIMENSIONS` list (mm). Mark assumed values as assumed.
+- A new room is a new function in `build.py`, added to `build()`.
+- `3d-model.FCStd` is a build output and is gitignored. Don't commit it.
+
+## Building
+
+With FreeCAD open (keeps colors). FreeCAD can't read `~/Documents`, so copy the
+script to a temp folder outside it (e.g. the session scratchpad), then run that
+exact copy through MCP `execute_code`. Never retype the script into the call.
+
+```python
+src = open("<tmp>/build.py", "rb").read()
+exec(compile(src, "model/build.py", "exec"),
+     {"__file__": "<repo>/model/build.py", "__name__": "build"})
+```
+
+Headless (no colors): `/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd model/build.py`
+
+After building, check the result with a screenshot and measure the openings
+against `measurements.md`.
