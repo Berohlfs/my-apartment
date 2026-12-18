@@ -48,7 +48,10 @@ DIMENSIONS = [
     ("Hall_Preview", 300, "Length of the hallway stub shown"),
 ]
 
-WALL_COLOR = (0.93, 0.92, 0.89)
+WALL_COLOR = (1.0, 1.0, 1.0)  # all walls are white
+# A little self-lighting so white walls don't render grey-blue in FreeCAD's
+# lighting, while each wall plane stays shaded enough to tell apart
+WALL_GLOW = 0.12
 FLOOR_COLOR = (0.72, 0.60, 0.46)
 
 # Spreadsheet references used in expressions
@@ -185,11 +188,23 @@ def style(doc, parts):
             o.Base.Visibility = False
             o.Tool.Visibility = False
     for p in parts:
-        for objects, color in ((p["walls"], WALL_COLOR), (p["floors"], FLOOR_COLOR)):
-            for o in objects:
-                o.ViewObject.ShapeColor = color
-                o.ViewObject.Transparency = p.get("transparency", 0)
+        for o in p["walls"]:
+            o.ViewObject.ShapeAppearance = (wall_paint(),)
+        for o in p["floors"]:
+            o.ViewObject.ShapeColor = FLOOR_COLOR
+        for o in p["walls"] + p["floors"]:
+            o.ViewObject.Transparency = p.get("transparency", 0)
     Gui.SendMsgToActiveView("ViewFit")
+
+
+def wall_paint():
+    """Matte white paint: no shiny highlights, which read as grey."""
+    m = App.Material()
+    m.DiffuseColor = WALL_COLOR
+    m.SpecularColor = (0.0, 0.0, 0.0)
+    m.Shininess = 0.0
+    m.EmissiveColor = (WALL_GLOW,) * 3
+    return m
 
 
 def build():
