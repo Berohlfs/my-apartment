@@ -19,6 +19,9 @@
   baseboard on each side (a derived row in `DIMENSIONS`). Distances to a wall
   are from the wall face.
 - A new room is a new function in `build.py`, added to `build()`.
+- Furniture is placeholder blocks (`living_room_furniture`), kept plain and
+  quiet: only where things go. Its sizes are assumed and live in that function,
+  not in `DIMENSIONS`. Check it doesn't clash with walls, baseboards or doors.
 - `3d-model.FCStd` is a build output and is gitignored. Don't commit it.
 
 ## Building

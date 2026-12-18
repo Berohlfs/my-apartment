@@ -82,6 +82,11 @@ FLOOR_COLOR = (0.72, 0.60, 0.46)  # the slab, seen only in the doorways
 LIGHT_WOOD = (0.78, 0.51, 0.27)  # honey, from the floor pictures
 DARK_WOOD = (0.26, 0.16, 0.10)
 SEAM_COLOR = (0.58, 0.38, 0.20)  # close to the wood, so far-off seams don't darken it
+# Furniture: quiet colors, so the pieces read as placeholders
+FURNITURE_WOOD = (0.40, 0.28, 0.20)
+FABRIC = (0.66, 0.65, 0.60)
+CABINET_PAINT = (0.88, 0.87, 0.84)
+SCREEN = (0.08, 0.08, 0.09)
 
 # Spreadsheet references used in expressions
 S = "Dimensions."
@@ -120,6 +125,13 @@ def add_dimensions(doc):
         sheet.setAlias(f"B{row}", name)
         sheet.set(f"C{row}", note)
     doc.recompute()
+
+
+def values(doc):
+    """Every Dimensions value as a plain number (mm, or a count)."""
+    sheet = doc.getObject("Dimensions")
+    return {name: getattr(getattr(sheet, name), "Value", getattr(sheet, name))
+            for name, _, _ in DIMENSIONS}
 
 
 def box(doc, name, label, length, width, height, x, y, z):
@@ -221,11 +233,111 @@ def living_room(doc, wood):
                f"-{T}", HW, 0)
 
     baseboards = living_room_baseboards(doc, W, L, HW)
+    pieces = living_room_furniture(doc)
 
     group(doc, "LivingRoom", "Living room",
-          [floor, light, dark, north, east, south, west, baseboards])
+          [floor, light, dark, north, east, south, west, baseboards,
+           group(doc, "LR_Furniture", "Furniture", [o for o, _ in pieces])])
     return {"walls": [north, east, south, west], "floors": [floor], "trim": [baseboards],
-            "wood_light": [light], "wood_dark": [dark]}
+            "wood_light": [light], "wood_dark": [dark], "furniture": pieces}
+
+
+def living_room_furniture(doc):
+    """Furniture as plain blocks: it shows where things go, nothing more.
+
+    Sizes and positions are placeholders (assumed, not measured), set against
+    the walls from the Dimensions spreadsheet when the model is built.
+    Returns (object, color) pairs.
+    """
+    v = values(doc)
+    bt = v["BB_Thickness"]
+    west, east = bt, v["LR_InnerWidth"] - bt  # baseboard faces
+    north = v["LR_InnerLength"] - bt
+    front_door = v["LR_InnerWidth"] - v["FD_ToWindowWall"] - v["FD_Width"]
+
+    # Dining table for 4 against the first room's (south) wall, long sides
+    # facing east and west: two chairs with their backs to the window wall, two
+    # with their backs to the hallway side. The window-side seats sit in a
+    # corner, so leave room to reach them: 65 cm from the table to the window
+    # wall (pull a chair back), and a 35 cm way in between the chairs and the sofa.
+    to_window, way_in = 650, 350
+    tuck = 30  # chairs slide 3 cm under the top, clear of the legs
+    tw, tl = 700, 1000  # table width (x) and length (y)
+    tx, ty = east - to_window - tw, bt
+    table = _solid([_b(tx, ty, 710, tw, tl, 40)] + [
+        _b(x, y, 0, 50, 50, 710)
+        for x in (tx + 40, tx + tw - 90) for y in (ty + 40, ty + tl - 90)])
+    chair_ys = (ty + tl / 4 - 225, ty + 3 * tl / 4 - 225)
+    chairs = []
+    for cy in chair_ys:
+        chairs.append(_chair(tx + tw - tuck, cy, back_east=True))
+        chairs.append(_chair(tx + tuck - 450, cy, back_east=False))
+
+    # Compact classic 3-seater against the window wall, in front of the window.
+    # Slim arms leave a 140 cm seat: roomy for two, snug for three.
+    sofa_y, sofa_l, sofa_d, arm = chair_ys[-1] + 450 + way_in, 1600, 850, 100
+    sofa = _solid([
+        _b(east - sofa_d, sofa_y, 0, sofa_d, sofa_l, 420),  # seat
+        _b(east - 200, sofa_y, 420, 200, sofa_l, 380),  # back
+        _b(east - sofa_d, sofa_y, 420, sofa_d - 200, arm, 200),  # arms
+        _b(east - sofa_d, sofa_y + sofa_l - arm, 420, sofa_d - 200, arm, 200),
+    ])
+
+    # TV unit on the opposite wall, facing the sofa, with the TV on top: a box
+    # open at the front, with a shelf across the middle making two sections
+    mid = sofa_y + sofa_l / 2
+    stand = Part.makeBox(400, 1200, 500, App.Vector(west, mid - 600, 0))
+    for z0, z1 in ((25, 238), (262, 475)):
+        stand = stand.cut(_b(west + 20, mid - 575, z0, 400, 1150, z1 - z0))
+    tv = _solid([_b(west + 75, mid - 150, 500, 250, 300, 20),  # foot
+                 _b(west + 175, mid - 615, 520, 50, 1230, 720)])  # screen
+
+    # Bookcase to the right of the TV unit (seen from the sofa): a closed
+    # cupboard at the bottom, three open shelves above
+    sy = mid + 750
+    shelf = Part.makeBox(350, 900, 1500, App.Vector(west, sy, 0))
+    for z0, z1 in ((420, 760), (800, 1140), (1180, 1460)):
+        shelf = shelf.cut(_b(west + 30, sy + 30, z0, 400, 840, z1 - z0))
+
+    # Shoe cabinet on the front door wall, beside the door, with a seat cushion
+    cx = front_door - 100 - 900
+    cabinet = _b(cx, north - 350, 0, 900, 350, 450)
+    cushion = _b(cx + 20, north - 330, 450, 860, 310, 60)
+
+    return [
+        (_feature(doc, "LR_Sofa", "Sofa", sofa), FABRIC),
+        (_feature(doc, "LR_DiningTable", "Dining table", table), FURNITURE_WOOD),
+        (_feature(doc, "LR_DiningChairs", "Dining chairs", Part.makeCompound(chairs)),
+         FURNITURE_WOOD),
+        (_feature(doc, "LR_TVUnit", "TV unit", stand), FURNITURE_WOOD),
+        (_feature(doc, "LR_TV", "TV", tv), SCREEN),
+        (_feature(doc, "LR_Bookcase", "Bookcase", shelf), FURNITURE_WOOD),
+        (_feature(doc, "LR_ShoeCabinet", "Shoe cabinet", cabinet), CABINET_PAINT),
+        (_feature(doc, "LR_ShoeCabinet_Cushion", "Shoe cabinet cushion", cushion), FABRIC),
+    ]
+
+
+def _b(x, y, z, length, width, height):
+    return Part.makeBox(length, width, height, App.Vector(x, y, z))
+
+
+def _solid(boxes):
+    """Boxes merged into one clean solid, without the lines where they touch."""
+    return boxes[0].multiFuse(boxes[1:]).removeSplitter() if len(boxes) > 1 else boxes[0]
+
+
+def _chair(x, y, back_east):
+    """A 45 x 45 cm chair with its corner at (x, y), backrest on the east or west side."""
+    legs = [_b(x + dx, y + dy, 0, 40, 40, 420) for dx in (20, 390) for dy in (20, 390)]
+    back = _b(x + 410 if back_east else x, y, 460, 40, 450, 390)
+    return _solid([_b(x, y, 420, 450, 450, 40), back] + legs)
+
+
+def _feature(doc, name, label, shape):
+    o = doc.addObject("Part::Feature", name)
+    o.Label = label
+    o.Shape = shape
+    return o
 
 
 def living_room_baseboards(doc, W, L, HW):
@@ -294,9 +406,7 @@ def floor_pattern(doc):
     The planks are plain shapes computed from the Dimensions spreadsheet at
     build time, not live expressions: rebuild after changing a floor size.
     """
-    sheet = doc.getObject("Dimensions")
-    v = {name: getattr(getattr(sheet, name), "Value", getattr(sheet, name))
-         for name, _, _ in DIMENSIONS}
+    v = values(doc)
     bt, pw, pl, pt = v["BB_Thickness"], v["Plank_Width"], v["Plank_Length"], v["Plank_Thickness"]
     sq, border = v["Floor_Square"], v["Floor_Border"]
     nx, ny = int(v["Floor_SquaresX"]), int(v["Floor_SquaresY"])
@@ -437,11 +547,18 @@ def style(doc, parts):
             o.ViewObject.ShapeColor = FLOOR_COLOR
         for objects, color in ((p["wood_light"], LIGHT_WOOD), (p["wood_dark"], DARK_WOOD)):
             for o in objects:
-                o.ViewObject.ShapeAppearance = (wood_finish(color),)
+                o.ViewObject.ShapeAppearance = (even_finish(color),)
                 o.ViewObject.LineColor = SEAM_COLOR  # plank edges draw as the seams
                 o.ViewObject.LineWidth = 1
                 o.ViewObject.PointColor = SEAM_COLOR  # no dots at plank corners
                 o.ViewObject.PointSize = 1
+        for o, color in p.get("furniture", []):
+            o.ViewObject.ShapeAppearance = (even_finish(color),)
+            edge = tuple(c * 0.6 for c in color)  # soft outlines, not black
+            o.ViewObject.LineColor = edge
+            o.ViewObject.LineWidth = 1
+            o.ViewObject.PointColor = edge
+            o.ViewObject.PointSize = 1
         everything = p["walls"] + p["trim"] + p["floors"] + p["wood_light"] + p["wood_dark"]
         for o in everything:
             o.ViewObject.Transparency = p.get("transparency", 0)
@@ -458,11 +575,11 @@ def wall_paint():
     return m
 
 
-def wood_finish(color):
-    """Satin wood that keeps its color from any angle.
+def even_finish(color):
+    """A satin finish that keeps its color from any angle (wood, furniture).
 
-    Half the color comes from glow rather than light, so the floor doesn't go
-    muddy brown where FreeCAD's light hits it at a low angle, far from the eye.
+    Half the color comes from glow rather than light, so surfaces don't go
+    muddy where FreeCAD's light hits them at a low angle, like the far floor.
     """
     m = App.Material()
     m.DiffuseColor = tuple(c * 0.55 for c in color)
