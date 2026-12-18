@@ -41,7 +41,29 @@ Labels: `SALA` = Living room, `R1` = First room, `R2` = Second room, `BR` = Bedr
 
 ## Dimensions and plan details
 
+Not counting the frame = NCF*
+Not counting baseboard = NCBB*
+
 ### Living room
+
+- Width: 298cm (NCBB*)
+- Length: 400cm (NCBB*)
+- Height: 298cm
+
+- Hallway entry width: 88.5cm (NCBB*)
+
+- Front door width: 80cm (NCF*)
+- Front door height: 210cm (NCF*)
+- Distance front door -> window wall: 14cm (NCF*)
+
+- Distance front door wall -> window: 153.5cm (NCF*)
+- Window base height: 100cm (NCF*)
+- Window width: 97.5cm (NCF*)
+- Window height: 149cm (NCF*)
+
+- Distance window wall -> first room door: 222.5cm (NCF*)
+- First room door width: 67.5cm (NCF*)
+- First room door height: 208cm (NCF*)
 
 ### First room
 
