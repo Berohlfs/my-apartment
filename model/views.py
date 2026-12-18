@@ -1,19 +1,37 @@
-"""Eye-level camera views from inside each room. Only moves the camera.
+"""Eye-level camera views from inside each room, and a keyboard walk mode.
+Only moves the camera.
 
 Needs the FreeCAD GUI with the built model open. In the Python console:
     exec(open("<repo>/model/views.py").read())
     show("living-room")
+    walk()          # then click the 3D view and use the keys below
+    walk(False)     # back to normal keys
 
 Positions come from the model's Dimensions spreadsheet, so they follow
 measurement changes. Coordinates match build.py: x = east, y = north, z = up, mm.
 """
 
+import math
+
 import FreeCAD as App
 import FreeCADGui as Gui
 from pivy import coin
+from PySide import QtCore
 
 EYE_HEIGHT = 1600
-FIELD_OF_VIEW = 1.2  # radians, about 70 degrees
+FIELD_OF_VIEW = 85  # vertical, degrees. Wider shows more but bends the edges
+
+STEP = 250  # mm per key press
+TURN = 10  # degrees per key press
+FAST = 4  # Shift multiplies steps and turns by this
+MAX_PITCH = 80  # degrees up or down
+MIN_FOCAL = 1500  # mm. Zoom moves a fraction of this per step while walking
+
+WALK_KEYS = """Walk mode keys (click the 3D view first):
+  W / S      forward / back       A / D      step left / right
+  Q / E, <- / ->   turn left / right
+  R / F      move up / down       Up / Down  look up / down
+  Shift      move faster"""
 
 
 def _dims():
@@ -36,15 +54,18 @@ def views():
     return sorted(_views())
 
 
-def show(name, image=None):
-    """Move the camera to the named view. Optionally save a screenshot to `image`."""
+def show(name, image=None, fov=FIELD_OF_VIEW):
+    """Move the camera to the named view. Optionally save a screenshot to `image`.
+
+    `fov` is the vertical field of view in degrees.
+    """
     position, target = _views()[name]
     view = Gui.ActiveDocument.ActiveView
     view.setCameraType("Perspective")
     cam = view.getCameraNode()
     cam.position.setValue(coin.SbVec3f(*position))
     cam.pointAt(coin.SbVec3f(*target), coin.SbVec3f(0, 0, 1))
-    cam.heightAngle.setValue(FIELD_OF_VIEW)
+    cam.heightAngle.setValue(math.radians(fov))
     cam.focalDistance.setValue((App.Vector(*target) - App.Vector(*position)).Length)
     # FreeCAD only recalculates clipping on interactive redraws, which a
     # scripted camera move or an offscreen screenshot doesn't trigger.
@@ -53,3 +74,129 @@ def show(name, image=None):
     view.redraw()
     if image:
         view.saveImage(image, 1200, 800, "Current")
+
+
+def _axes(cam):
+    """Horizontal forward and right unit vectors for the camera."""
+    look = cam.orientation.getValue().multVec(coin.SbVec3f(0, 0, -1)).getValue()
+    forward = App.Vector(look[0], look[1], 0)
+    if forward.Length < 1e-6:
+        return None, None
+    forward.normalize()
+    return forward, forward.cross(App.Vector(0, 0, 1))
+
+
+def _move(cam, forward=0, right=0):
+    f, r = _axes(cam)
+    if f is None:
+        return
+    p = App.Vector(*cam.position.getValue().getValue()) + f * forward + r * right
+    cam.position.setValue(p.x, p.y, p.z)
+
+
+def _rise(cam, mm):
+    """Move straight up (positive) or down, wherever the camera is looking."""
+    x, y, z = cam.position.getValue().getValue()
+    cam.position.setValue(x, y, z + mm)
+
+
+def _turn(cam, degrees):
+    """Turn around the vertical axis. Positive turns left."""
+    spin = coin.SbRotation(coin.SbVec3f(0, 0, 1), math.radians(degrees))
+    cam.orientation.setValue(cam.orientation.getValue() * spin)
+
+
+def _tilt(cam, degrees):
+    """Look up (positive) or down, stopping at MAX_PITCH."""
+    _, r = _axes(cam)
+    if r is None:
+        return
+    tilted = cam.orientation.getValue() * coin.SbRotation(
+        coin.SbVec3f(r.x, r.y, r.z), math.radians(degrees))
+    look_z = tilted.multVec(coin.SbVec3f(0, 0, -1)).getValue()[2]
+    if abs(look_z) <= math.sin(math.radians(MAX_PITCH)):
+        cam.orientation.setValue(tilted)
+
+
+_K = QtCore.Qt.Key
+_ACTIONS = {
+    _K.Key_W: lambda cam, k: _move(cam, forward=STEP * k),
+    _K.Key_S: lambda cam, k: _move(cam, forward=-STEP * k),
+    _K.Key_A: lambda cam, k: _move(cam, right=-STEP * k),
+    _K.Key_D: lambda cam, k: _move(cam, right=STEP * k),
+    _K.Key_Q: lambda cam, k: _turn(cam, TURN * k),
+    _K.Key_E: lambda cam, k: _turn(cam, -TURN * k),
+    _K.Key_R: lambda cam, k: _rise(cam, STEP * k),
+    _K.Key_F: lambda cam, k: _rise(cam, -STEP * k),
+    _K.Key_Left: lambda cam, k: _turn(cam, TURN * k),
+    _K.Key_Right: lambda cam, k: _turn(cam, -TURN * k),
+    _K.Key_Up: lambda cam, k: _tilt(cam, TURN * k),
+    _K.Key_Down: lambda cam, k: _tilt(cam, -TURN * k),
+}
+
+
+class _WalkKeys(QtCore.QObject):
+    def eventFilter(self, obj, event):
+        if event.type() not in (QtCore.QEvent.Type.KeyPress, QtCore.QEvent.Type.ShortcutOverride):
+            return False
+        action = _ACTIONS.get(event.key())
+        if action is None:
+            return False
+        if event.type() == QtCore.QEvent.Type.ShortcutOverride:
+            # Claim the key before FreeCAD's shortcuts do. W and E start
+            # two-key shortcuts (e.g. BIM's "W, A"), which would swallow them.
+            event.accept()
+            return True
+        fast = FAST if event.modifiers() & QtCore.Qt.KeyboardModifier.ShiftModifier else 1
+        action(Gui.ActiveDocument.ActiveView.getCameraNode(), fast)
+        return True
+
+
+def _keep_focal(cam):
+    """Stop the focal distance shrinking below MIN_FOCAL.
+
+    In perspective, FreeCAD zooms by moving a fraction of the way to the focal
+    point and shrinking the focal distance to match, so repeated zooms crawl
+    and never pass through a wall. Holding a minimum keeps each step useful.
+    """
+    def restore(_data, _sensor):
+        if cam.focalDistance.getValue() < MIN_FOCAL:
+            cam.focalDistance.setValue(MIN_FOCAL)
+
+    sensor = coin.SoFieldSensor(restore, None)
+    sensor.setPriority(0)  # run right after each change, not when idle
+    sensor.attach(cam.focalDistance)
+    restore(None, sensor)
+    return sensor
+
+
+def walk(on=True):
+    """Turn keyboard walking in the 3D view on or off.
+
+    Moves are fixed steps, so you can walk through walls. Mouse navigation
+    keeps working alongside it, and zoom keeps a steady step size.
+    """
+    # Kept on the FreeCADGui module so it survives re-running this file
+    old = getattr(Gui, "_apartment_walk", None)
+    if old:
+        for w in old["widgets"]:
+            try:
+                w.removeEventFilter(old["keys"])
+            except RuntimeError:  # the view was closed
+                pass
+        old["sensor"].detach()
+        Gui._apartment_walk = None
+    if not on:
+        return
+
+    view = Gui.ActiveDocument.ActiveView
+    view.setCameraType("Perspective")
+    graphics = view.graphicsView()
+    widgets = [graphics, graphics.viewport()]
+    keys = _WalkKeys()
+    for w in widgets:
+        w.installEventFilter(keys)
+    sensor = _keep_focal(view.getCameraNode())
+    Gui._apartment_walk = {"keys": keys, "widgets": widgets, "sensor": sensor}
+    graphics.setFocus()
+    print(WALK_KEYS)
