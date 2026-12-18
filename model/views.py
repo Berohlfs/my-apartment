@@ -19,9 +19,9 @@ from pivy import coin
 from PySide import QtCore, QtWidgets
 
 EYE_HEIGHT = 1600
-# Vertical, degrees. 75 balances seeing most of the room with keeping sizes
+# Vertical, degrees. 70 balances seeing most of the room with keeping sizes
 # believable; wider stretches the edges and makes rooms look bigger.
-FIELD_OF_VIEW = 75
+FIELD_OF_VIEW = 70
 
 SPEED = 1500  # mm per second while a move key is held (a brisk walk)
 TURN_SPEED = 90  # degrees per second while a turn or look key is held
@@ -44,7 +44,7 @@ def _dims():
 
 def _views():
     d = _dims()
-    W, L = d("LR_Width"), d("LR_Length")
+    W, L = d("LR_InnerWidth"), d("LR_InnerLength")
     return {
         # From the hallway entry corner, facing the front door and window
         "living-room": ((400, 400, EYE_HEIGHT), (W, L, 1300)),

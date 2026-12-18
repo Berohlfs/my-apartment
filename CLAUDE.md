@@ -15,6 +15,9 @@
 - Measurements come from `measurements.md` only. The floor plan mock-up is a
   rough guide, never a source of sizes. Ask when a measurement is missing.
 - Every size goes in the `DIMENSIONS` list (mm). Mark assumed values as assumed.
+- NCBB sizes are measured between baseboards: build walls at that size plus a
+  baseboard on each side (a derived row in `DIMENSIONS`). Distances to a wall
+  are from the wall face.
 - A new room is a new function in `build.py`, added to `build()`.
 - `3d-model.FCStd` is a build output and is gitignored. Don't commit it.
 

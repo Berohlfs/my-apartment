@@ -68,6 +68,9 @@ Labels: `SALA` = Living room, `R1` = First room, `R2` = Second room,
 - First room door width: 67.5cm (NCF*)
 - First room door height: 208cm (NCF*)
 
+- Baseboard width: 1.5cm
+- Baseboard height: 7.5cm
+
 ### First room
 
 ### Second room
