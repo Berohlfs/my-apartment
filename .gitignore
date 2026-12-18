@@ -1,0 +1,6 @@
+# FreeCAD backup files
+*.FCStd1
+*.FCBak
+
+# Built by model/build.py
+*.FCStd
