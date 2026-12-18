@@ -2,9 +2,11 @@
 
 ## Floor plan mock-up
 
-> **Note:** This is a rough mock-up only. It is not a source of truth in any way. Proportions may be wrong, and room edges and corners may not line up. Real measurements belong in the room sections below.
+> **Note:** This is a rough mock-up only. It is not a source of truth in any
+> way. Proportions may be wrong, and room edges and corners may not line up.
+> Real measurements belong in the room sections below.
 
-```
+```text
             +--###########--+
             |               D
 +---####----+               +---#######-----+----------DDDDDD-----+
@@ -37,12 +39,13 @@
 
 Legend: `D` = door, `#` = window
 
-Labels: `SALA` = Living room, `R1` = First room, `R2` = Second room, `BR` = Bedroom, `C` = Closet, `BATH` = Bathroom, `GUEST REST` = Guest restroom
+Labels: `SALA` = Living room, `R1` = First room, `R2` = Second room,
+`BR` = Bedroom, `C` = Closet, `BATH` = Bathroom, `GUEST REST` = Guest restroom
 
 ## Dimensions and plan details
 
-Not counting the frame = NCF*
-Not counting baseboard = NCBB*
+- NCF\* = Not counting the frame
+- NCBB\* = Not counting baseboard
 
 ### Living room
 
