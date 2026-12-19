@@ -341,6 +341,11 @@ FLOWIN = {
     "rib_gap": 11,  # corduroy
 }
 SOFAS = {
+    # https://inflowsofa.com.br/products/sofa-cama-flowin-em-cotele-verde-musgo
+    "flowin-moss": {  # sold as moss green, but a dark blue-green in the photos
+        **FLOWIN,
+        "fabric": (0.18, 0.265, 0.265), "seam": (0.09, 0.14, 0.14), "ribs": (0.14, 0.21, 0.21),
+    },
     # https://inflowsofa.com.br/products/sofa-cama-flowin-em-cotele-verde-oliva
     "flowin-olive": {
         **FLOWIN,
@@ -365,7 +370,7 @@ SOFAS = {
         "ribs": None, "rib_gap": 0,
     },
 }
-SOFA = "flowin-olive"  # the one in the room
+SOFA = "flowin-moss"  # the one in the room
 
 
 def _sofa(p):
