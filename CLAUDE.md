@@ -22,6 +22,8 @@
 - Furniture is placeholder blocks (`living_room_furniture`), kept plain and
   quiet: only where things go. Its sizes are assumed and live in that function,
   not in `DIMENSIONS`. Check it doesn't clash with walls, baseboards or doors.
+  The sofa is the exception: a real product, modelled after its photos as closely
+  as possible, at its listed size. `SOFAS` holds the candidates; `SOFA` picks one.
 - `3d-model.FCStd` is a build output and is gitignored. Don't commit it.
 
 ## Building

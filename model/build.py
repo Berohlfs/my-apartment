@@ -85,6 +85,7 @@ SEAM_COLOR = (0.58, 0.38, 0.20)  # close to the wood, so far-off seams don't dar
 # Furniture: quiet colors, so the pieces read as placeholders
 FURNITURE_WOOD = (0.40, 0.28, 0.20)
 FABRIC = (0.66, 0.65, 0.60)
+CHROME = (0.62, 0.62, 0.62)
 CABINET_PAINT = (0.88, 0.87, 0.84)
 SCREEN = (0.08, 0.08, 0.09)
 
@@ -244,6 +245,7 @@ def living_room(doc, wood):
 
 def living_room_furniture(doc):
     """Furniture as plain blocks: it shows where things go, nothing more.
+    The sofa is the exception: a real product, modelled after its photos.
 
     Sizes and positions are placeholders (assumed, not measured), set against
     the walls from the Dimensions spreadsheet when the model is built.
@@ -259,7 +261,7 @@ def living_room_furniture(doc):
     # facing east and west: two chairs with their backs to the window wall, two
     # with their backs to the hallway side. The window-side seats sit in a
     # corner, so leave room to reach them: 65 cm from the table to the window
-    # wall (pull a chair back), and a 35 cm way in between the chairs and the sofa.
+    # wall (pull a chair back), and up to a 35 cm way in between the chairs and the sofa.
     to_window, way_in = 650, 350
     tuck = 30  # chairs slide 3 cm under the top, clear of the legs
     tw, tl = 700, 1000  # table width (x) and length (y)
@@ -273,15 +275,23 @@ def living_room_furniture(doc):
         chairs.append(_chair(tx + tw - tuck, cy, back_east=True))
         chairs.append(_chair(tx + tuck - 450, cy, back_east=False))
 
-    # Compact classic 3-seater against the window wall, in front of the window.
-    # Slim arms leave a 140 cm seat: roomy for two, snug for three.
-    sofa_y, sofa_l, sofa_d, arm = chair_ys[-1] + 450 + way_in, 1600, 850, 100
-    sofa = _solid([
-        _b(east - sofa_d, sofa_y, 0, sofa_d, sofa_l, 420),  # seat
-        _b(east - 200, sofa_y, 420, 200, sofa_l, 380),  # back
-        _b(east - sofa_d, sofa_y, 420, sofa_d - 200, arm, 200),  # arms
-        _b(east - sofa_d, sofa_y + sofa_l - arm, 420, sofa_d - 200, arm, 200),
-    ])
+    # Sofa bed against the window wall, in front of the window. A long one gives
+    # up some of the way in, to stay 5 cm clear of the front door opening inwards.
+    sofa = SOFAS[SOFA]
+    sofa_l, sofa_d = sofa["size"][:2]
+    chairs_end = chair_ys[-1] + 450
+    door_swing = v["LR_InnerLength"] - v["FD_Width"]
+    sofa_y = min(chairs_end + way_in, door_swing - 50 - sofa_l)
+    # Modelled facing south, so turn its back to the east wall
+    place = App.Placement(App.Vector(east - sofa_d, sofa_y + sofa_l, 0),
+                          App.Rotation(App.Vector(0, 0, 1), -90)).toMatrix()
+    sofa_parts = [
+        (_feature(doc, name, label, shape.transformed(place)), color)
+        for name, label, shape, color in zip(
+            ("LR_Sofa", "LR_Sofa_Seams", "LR_Sofa_Bars", "LR_Sofa_Ribs"),
+            ("Sofa", "Sofa seams", "Sofa metal bars", "Sofa corduroy ribs"),
+            _sofa(sofa), (sofa["fabric"], sofa["seam"], CHROME, sofa["ribs"]))
+        if shape]
 
     # TV unit on the opposite wall, facing the sofa, with the TV on top: a box
     # open at the front, with a shelf across the middle making two sections
@@ -304,8 +314,7 @@ def living_room_furniture(doc):
     cabinet = _b(cx, north - 350, 0, 900, 350, 450)
     cushion = _b(cx + 20, north - 330, 450, 860, 310, 60)
 
-    return [
-        (_feature(doc, "LR_Sofa", "Sofa", sofa), FABRIC),
+    return sofa_parts + [
         (_feature(doc, "LR_DiningTable", "Dining table", table), FURNITURE_WOOD),
         (_feature(doc, "LR_DiningChairs", "Dining chairs", Part.makeCompound(chairs)),
          FURNITURE_WOOD),
@@ -315,6 +324,222 @@ def living_room_furniture(doc):
         (_feature(doc, "LR_ShoeCabinet", "Shoe cabinet", cabinet), CABINET_PAINT),
         (_feature(doc, "LR_ShoeCabinet_Cushion", "Shoe cabinet cushion", cushion), FABRIC),
     ]
+
+
+# Sofas to choose from, all Inflow sofa beds built the same way: two base
+# cushions, two L-shaped rolls on top and four metal hoops. Sizes are mm.
+FLOWIN = {
+    "size": (1890, 890, 720),  # width, depth, height (listed)
+    "bed": (1860, 520),  # depth and height when open (listed)
+    # The rest is read off the photos
+    "lift": 10,  # gap under the base
+    "base_side": 6, "base_front": 0, "base_r": 35,  # insets, edge radius
+    "roll_side": 14, "roll_front": 12, "roll_w": 280, "roll_r": (55, 40),  # top, bottom
+    "corner_r": 60,  # outer back corners
+    "tube": 16, "bend": 25, "bar_top": 610,
+    "back_bars": ((275, 630), (1260, 1615)), "side_bar": (265, 640),
+    "rib_gap": 11,  # corduroy
+}
+SOFAS = {
+    # https://inflowsofa.com.br/products/sofa-cama-flowin-em-cotele-verde-oliva
+    "flowin-olive": {
+        **FLOWIN,
+        "fabric": (0.36, 0.35, 0.10), "seam": (0.22, 0.21, 0.06), "ribs": (0.30, 0.29, 0.08),
+    },
+    # https://inflowsofa.com.br/products/sofa-cama-flowin-em-cotele-soft-brown
+    "flowin-brown": {
+        **FLOWIN,
+        "fabric": (0.27, 0.20, 0.165), "seam": (0.14, 0.10, 0.08), "ribs": (0.20, 0.145, 0.12),
+    },
+    # https://inflowsofa.com.br/products/sofa-cama-flowin-pocket-boucle-bege
+    "flowin-pocket": {
+        "size": (1500, 880, 660),
+        "bed": (1760, 480),
+        "lift": 15,
+        "base_side": 22, "base_front": 8, "base_r": 55,
+        "roll_side": 15, "roll_front": 0, "roll_w": 300, "roll_r": (115, 50),
+        "corner_r": 100,
+        "tube": 25, "bend": 50, "bar_top": 480,
+        "back_bars": ((222, 583), (917, 1278)), "side_bar": (240, 590),
+        "fabric": (0.95, 0.89, 0.80), "seam": (0.74, 0.67, 0.58),
+        "ribs": None, "rib_gap": 0,
+    },
+}
+SOFA = "flowin-olive"  # the one in the room
+
+
+def _sofa(p):
+    """A sofa from SOFAS, closed: cushions, seams, metal bars and corduroy ribs.
+
+    x = width, y = front to back, front at y = 0. Ribs is None for plain fabric.
+    """
+    width, depth, height = p["size"]
+    base = height - p["bed"][1]  # open, the sofa is one base cushion lower
+    side, front, roll_w, gap = p["roll_side"], p["roll_front"], p["roll_w"], p["rib_gap"]
+    roll_z = p["lift"] + 2 * base
+    roll_h = height - roll_z
+    (top_r, bottom_r), base_r = p["roll_r"], p["base_r"]
+
+    cushions, seams, ribs = [], [], []
+    base_l, base_d = width - 2 * p["base_side"], depth - p["base_side"] - p["base_front"]
+    cushion, loops = _cushion(base_l, base_d, base, base_r, base_r, (True, True))
+    for z in (p["lift"], p["lift"] + base):
+        move = App.Vector(p["base_side"], p["base_front"], z)
+        cushions.append(cushion.translated(move))
+        seams += [loop.translated(move) for loop in loops]
+        if gap:
+            ribs += [r.translated(move) for r in _ribs(cushion, base, base_r, base_r, gap)]
+    if gap:  # along the seat; `move` is still the upper cushion's
+        ribs += [r.translated(move) for r in _top_ribs(
+            base_d, base, base_r, gap, lambda y: (base_r, base_l - base_r))]
+
+    # Arms and back: two L-shaped rolls that meet in the middle of the back,
+    # each sewn from two pieces with a diagonal seam at the corner
+    back_y = depth - side
+    back_l, arm_l = width / 2 - side - 3, back_y - front
+    back, back_loops = _cushion(back_l, roll_w, roll_h, top_r, bottom_r, (False, True))
+    arm, arm_loops = _cushion(arm_l, roll_w, roll_h, top_r, bottom_r, (True, False))
+    to_back = App.Placement(App.Vector(side, back_y - roll_w, 0), App.Rotation()).toMatrix()
+    to_arm = App.Placement(App.Vector(side + roll_w, front, 0),
+                           App.Rotation(App.Vector(0, 0, 1), 90)).toMatrix()
+    # Outline with the outer back corner rounded, and the side of the diagonal
+    # that belongs to the arm
+    outline = _b(side, 0, -1, width, back_y, roll_h + 2)
+    outline = outline.makeFillet(p["corner_r"], [e for e in outline.Edges if all(
+        abs(v.X - side) < 1e-6 and abs(v.Y - back_y) < 1e-6 for v in e.Vertexes)])
+    corner = App.Vector(side, back_y, -1)
+    arm_side = Part.Face(Part.makePolygon([
+        corner, corner + App.Vector(0, -2 * depth, 0),
+        corner + App.Vector(2 * depth, -2 * depth, 0), corner,
+    ])).extrude(App.Vector(0, 0, roll_h + 2))
+    arm = arm.transformed(to_arm).common(outline).common(arm_side)
+    back = back.transformed(to_back).common(outline).cut(arm_side)
+    diagonal = App.Vector(1, 1, 0).normalize()
+    miter = [f for f in arm.Faces if isinstance(f.Surface, Part.Plane)
+             and abs(abs(f.normalAt(0, 0).dot(diagonal)) - 1) < 1e-6]
+    half_seams = ([loop.transformed(to_back) for loop in back_loops]
+                  + [loop.transformed(to_arm) for loop in arm_loops]
+                  + [_seam(f.OuterWire) for f in miter])
+    half_ribs = []
+    if gap:
+        for shape in (arm, back):
+            half_ribs += _ribs(shape, roll_h, top_r, bottom_r, gap)
+        # Along the top of each piece, stopping at the diagonal
+        half_ribs += [r.transformed(to_arm) for r in _top_ribs(
+            roll_w, roll_h, top_r, gap, lambda y: (bottom_r, arm_l - (roll_w - y)))]
+        half_ribs += [r.transformed(to_back) for r in _top_ribs(
+            roll_w, roll_h, top_r, gap, lambda y: (roll_w - y, back_l - bottom_r))]
+    for target, shapes in ((cushions, (arm, back)), (seams, half_seams), (ribs, half_ribs)):
+        for shape in shapes:
+            shape = shape.translated(App.Vector(0, 0, roll_z))
+            target += [shape, shape.mirror(App.Vector(width / 2, 0, 0), App.Vector(1, 0, 0))]
+
+    # Metal hoops holding the stack: two behind, one on each side, with their
+    # feet turned in under the base
+    r, top, foot = p["tube"] / 2, p["bar_top"] - p["tube"] / 2, 150
+    bars = []
+    for x0, x1 in p["back_bars"]:
+        y = depth - r
+        bars.append(_tube([(x0, y - foot, r), (x0, y, r), (x0, y, top), (x1, y, top),
+                           (x1, y, r), (x1, y - foot, r)], r, p["bend"]))
+    y0, y1 = p["side_bar"]
+    for x, inward in ((r, foot), (width - r, -foot)):
+        bars.append(_tube([(x + inward, y0, r), (x, y0, r), (x, y0, top), (x, y1, top),
+                           (x, y1, r), (x + inward, y1, r)], r, p["bend"]))
+    return [Part.makeCompound(shapes) if shapes else None
+            for shapes in (cushions, seams, bars, ribs)]
+
+
+def _ribs(solid, height, top_r, bottom_r, gap):
+    """Corduroy grooves around a cushion's sides, evenly spaced over its rounded edges."""
+    lower, flat = bottom_r * math.pi / 2, height - top_r - bottom_r
+    wires, s = [], gap
+    while s < lower + flat + top_r * math.pi / 2:
+        if s < lower:
+            z = bottom_r * (1 - math.cos(s / bottom_r))
+        elif s < lower + flat:
+            z = bottom_r + s - lower
+        else:
+            z = height - top_r + top_r * math.sin((s - lower - flat) / top_r)
+        # Just off the surface, so the lines don't flicker through it
+        wires += [w.makeOffset2D(RIB_OFF) for w in solid.slice(App.Vector(0, 0, 1), z)]
+        s += gap
+    return wires
+
+
+def _top_ribs(width, height, top_r, gap, span):
+    """Corduroy grooves along a cushion's flat top. `span(y)` gives each one's ends."""
+    lines, y = [], top_r
+    while y <= width - top_r:
+        x0, x1 = span(y)
+        z = height + RIB_OFF
+        lines.append(Part.makeLine(App.Vector(x0, y, z), App.Vector(x1, y, z)))
+        y += gap
+    return lines
+
+
+RIB_OFF = 0.8
+
+
+def _cushion(length, width, height, top_r, bottom_r, ends):
+    """A soft block along x with rounded edges, and the seam loops at its ends.
+
+    `ends` says which ends (x = 0, x = length) are finished rather than cut off.
+    """
+    end_r = bottom_r - 5  # must stay under the profile's smallest radius
+    solid = Part.Face(_profile(0, width, height, top_r, bottom_r)).extrude(App.Vector(length, 0, 0))
+    edges = [e for e in solid.Edges for x, finished in zip((0, length), ends)
+             if finished and all(abs(v.X - x) < 1e-6 for v in e.Vertexes)]
+    solid = solid.makeFillet(end_r, edges)
+    # The seam runs along the middle of the rounded end
+    t = end_r * (1 - math.sqrt(0.5))
+    loops = []
+    for x, finished in zip((t, length - t), ends):
+        if finished:
+            loop = _profile(x, width - 2 * t, height - 2 * t, top_r - t, bottom_r - t)
+            loops.append(_seam(loop.translated(App.Vector(0, t, t))))
+    return solid, loops
+
+
+def _profile(x, width, height, top_r, bottom_r):
+    """Rounded rectangle in the plane at `x`, from y = 0 and z = 0."""
+    k = math.sqrt(0.5)
+    arcs = []  # counterclockwise from the bottom left: (start, middle, end)
+    for r, sy, sz in ((bottom_r, -1, -1), (bottom_r, 1, -1), (top_r, 1, 1), (top_r, -1, 1)):
+        cy = r if sy < 0 else width - r
+        cz = r if sz < 0 else height - r
+        side, flat = App.Vector(x, cy + sy * r, cz), App.Vector(x, cy, cz + sz * r)
+        start, end = (side, flat) if sy == sz else (flat, side)
+        arcs.append((start, App.Vector(x, cy + sy * r * k, cz + sz * r * k), end))
+    edges = []
+    for arc, following in zip(arcs, arcs[1:] + arcs[:1]):
+        edges += [Part.Arc(*arc).toShape(), Part.makeLine(arc[2], following[0])]
+    return Part.Wire(edges)
+
+
+def _seam(wire):
+    """A thin cord along a wire, half sunk into the fabric."""
+    cords = []
+    for e in wire.Edges:
+        start = e.valueAt(e.FirstParameter)
+        ring = Part.Wire(Part.makeCircle(2, start, e.tangentAt(e.FirstParameter)))
+        cords.append(Part.Wire(e).makePipeShell([ring], True, True))
+    return Part.makeCompound(cords)
+
+
+def _tube(points, radius, bend):
+    """A round tube through `points`, turning square corners with a `bend` radius."""
+    points = [App.Vector(*p) for p in points]
+    edges, last = [], points[0]
+    for before, p, after in zip(points, points[1:], points[2:]):
+        a, b = (before - p).normalize(), (after - p).normalize()
+        start, end = p + a * bend, p + b * bend
+        middle = p + (a + b) * bend * (1 - math.sqrt(0.5))
+        edges += [Part.makeLine(last, start), Part.Arc(start, middle, end).toShape()]
+        last = end
+    edges.append(Part.makeLine(last, points[-1]))
+    ring = Part.Wire(Part.makeCircle(radius, points[0], points[1] - points[0]))
+    return Part.Wire(edges).makePipeShell([ring], True, True)
 
 
 def _b(x, y, z, length, width, height):
@@ -559,6 +784,13 @@ def style(doc, parts):
             o.ViewObject.LineWidth = 1
             o.ViewObject.PointColor = edge
             o.ViewObject.PointSize = 1
+            if o.Name == "LR_Sofa_Ribs":  # lines only
+                o.ViewObject.LineColor = o.ViewObject.PointColor = color
+            elif o.Name.startswith("LR_Sofa"):  # round shapes: smooth, without outlines
+                o.ViewObject.DisplayMode = "Shaded"
+                o.ViewObject.AngularDeflection = 10
+                finish = chrome if color == CHROME else soft_fabric
+                o.ViewObject.ShapeAppearance = (finish(color),)
         everything = p["walls"] + p["trim"] + p["floors"] + p["wood_light"] + p["wood_dark"]
         for o in everything:
             o.ViewObject.Transparency = p.get("transparency", 0)
@@ -586,6 +818,26 @@ def even_finish(color):
     m.SpecularColor = (0.08, 0.08, 0.08)
     m.Shininess = 0.2
     m.EmissiveColor = tuple(c * 0.5 for c in color)
+    return m
+
+
+def soft_fabric(color):
+    """Like even_finish, but with more light and shade, so round shapes read as round."""
+    m = App.Material()
+    m.DiffuseColor = tuple(c * 0.7 for c in color)
+    m.SpecularColor = (0.0, 0.0, 0.0)
+    m.Shininess = 0.0
+    m.EmissiveColor = tuple(c * 0.3 for c in color)
+    return m
+
+
+def chrome(color):
+    """Polished metal tube."""
+    m = App.Material()
+    m.DiffuseColor = color
+    m.SpecularColor = (1.0, 1.0, 1.0)
+    m.Shininess = 0.8
+    m.EmissiveColor = tuple(c * 0.15 for c in color)
     return m
 
 
